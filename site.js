@@ -153,12 +153,13 @@ function vsText(el, f) {
   });
   // Выпадающие списки
   all('.vs-drop').forEach(function (x) {
-    var b = x.querySelector('.vs-drop-btn');
+    var b = x.querySelector('.vs-drop-btn'), menu = x.closest('.vs-nav-menu'), list = x.querySelector('.vs-drop-list');
     var set = function (v) { x.classList.toggle('open', v); b.setAttribute('aria-expanded', v); };
     set(false);
     b.addEventListener('click', function () { set(!x.classList.contains('open')); });
-    d.addEventListener('click', function (e) { if (!x.contains(e.target)) set(false); });
-    x.addEventListener('keydown', function (e) { if (e.key === 'Escape') { set(false); b.focus(); } });
+    // в свёрнутом меню список раздвигает пункты: щелчок по соседнему пункту его не закрывает, чтобы меню не прыгало под пальцем
+    d.addEventListener('click', function (e) { if (x.contains(e.target) ? menu && e.target.closest('a') : !(menu && menu.contains(e.target) && !e.target.closest('a') && getComputedStyle(list).position === 'static')) set(false); });
+    x.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (x.classList.contains('open')) e.stopPropagation(); set(false); b.focus(); } });
   });
   // Выбор языка
   all('.vs-langs details').forEach(function (x) { d.addEventListener('click', function (e) { if (!x.contains(e.target)) x.open = false; }); x.addEventListener('keydown', function (e) { if (e.key === 'Escape') { x.open = false; x.querySelector('summary').focus(); } }); });
