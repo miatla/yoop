@@ -603,7 +603,7 @@ a{color:inherit;text-decoration:none}
 .is-poster{object-position:left center}
 .text-l-span{color:#000}
 .why-note-span{color:#fff}
-.why-card-bg{position:absolute;top:0px;right:0px;bottom:0px;left:0px;background-image:linear-gradient(180deg, #00000000 59%, #000000 100%)}
+.why-card-bg{position:absolute;top:0px;right:0px;bottom:0px;left:0px;background-image:linear-gradient(180deg, #00000000 46%, #000000 100%)}
 .vs-slider.rail{grid-template-columns:minmax(0,1fr) auto auto;column-gap:0.625rem}
 .vs-slider.why-rail{row-gap:4rem}
 .vs-slider.tiles{row-gap:2rem}
