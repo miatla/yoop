@@ -1,2 +1,2 @@
 # yoop
-Site “Yoop”, built in Freehold
+Site “Yoop”
