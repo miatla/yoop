@@ -127,6 +127,7 @@ function vsText(el, f) {
 (function () {
   'use strict';
   var d = document, all = function (s, r) { return Array.prototype.slice.call((r || d).querySelectorAll(s)); };
+  var ruS = /^ru/.test(d.documentElement.lang);
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Переключатель режима переменных, например тёмной темы
@@ -218,6 +219,41 @@ function vsText(el, f) {
     };
     if (b.tagName !== 'BUTTON') { b.setAttribute('role', 'button'); b.tabIndex = 0; b.addEventListener('keydown', function (e) { if (e.key === ' ' || (e.key === 'Enter' && !b.hasAttribute('href'))) next(e); }); }
     b.addEventListener('click', next); draw();
+    list.vsMore = function (l) { all(':scope>*', list).forEach(function (k) { k.style.setProperty('display', 'none', 'important'); }); kids = l; shown = step; b.style.removeProperty('display'); draw(); };
+  });
+  // Фильтр и сортировка списка: кнопки [data-filter] и <select data-sort> рядом со списком
+  all('[data-filter-by],[data-sort-by]').forEach(function (list) {
+    var kids = Array.prototype.slice.call(list.children), pick = '', order = 0;
+    var near = function (s) { for (var p = list.parentElement; p; p = p.parentElement) { var x = p.querySelector(s); if (x) return x; } return null; };
+    var val = function (k) { return k.getAttribute('data-s') || ''; }, num = function (x) { return x !== '' && !isNaN(x); };
+    var draw = function () {
+      var l = kids.slice(); // пустые значения всегда в конце
+      if (order) l.sort(function (a, b) { var x = val(a), y = val(b); if (!x || !y) return x ? -1 : y ? 1 : 0; return (order === 1 ? 1 : -1) * (num(x) && num(y) ? x - y : x.localeCompare(y)); });
+      l.forEach(function (k) { list.appendChild(k); });
+      var on = l.filter(function (k) { return !pick || JSON.parse(k.getAttribute('data-f') || '[]').indexOf(pick) >= 0; });
+      if (list.vsMore) return list.vsMore(on);
+      l.forEach(function (k) { if (on.indexOf(k) >= 0) k.style.removeProperty('display'); else k.style.setProperty('display', 'none', 'important'); }); dispatchEvent(new Event('resize'));
+    };
+    var box = list.hasAttribute('data-filter-by') && near('[data-filters]'), sel = list.hasAttribute('data-sort-by') && near('select[data-sort]'), chips = box ? all('[data-filter]', box) : [];
+    chips.forEach(function (b) {
+      var go = function (e) { e.preventDefault(); pick = b.getAttribute('data-filter'); chips.forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); draw(); };
+      if (b.tagName !== 'BUTTON') { b.setAttribute('role', 'button'); b.tabIndex = 0; b.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') go(e); }); } b.addEventListener('click', go);
+    });
+    if (sel) { sel.addEventListener('change', function () { order = sel.selectedIndex; draw(); }); sel.selectedIndex = 0; }
+  });
+  // Миниатюры меняют большое фото: ближайшую картинку вне списка. Она сама становится первой миниатюрой
+  all('[data-swap]').forEach(function (list) {
+    var main = null, p = list.parentElement; while (p && !main) { main = all('img', p).filter(function (i) { return !list.contains(i); })[0]; if (!main) p = p.parentElement; }
+    if (!main || !list.children.length) return;
+    var src = main.getAttribute('src'), has = all('img', list).some(function (i) { return i.getAttribute('src') === src; });
+    if (!has) { var c = list.children[0].cloneNode(true), ci = c.matches('img') ? c : c.querySelector('img'); if (ci) { ci.src = src; if (main.srcset) ci.srcset = main.srcset; else ci.removeAttribute('srcset'); ci.alt = main.alt; list.prepend(c); } }
+    var l = all('img', list), n = p.querySelector('[data-swap-count]');
+    var show = function (k) {
+      l.forEach(function (x, j) { x.setAttribute('aria-pressed', j === k); }); if (n) n.textContent = (k + 1) + ' / ' + l.length;
+      if (k || main.getAttribute('src') !== l[0].getAttribute('src')) { main.src = l[k].getAttribute('src'); if (l[k].srcset) main.srcset = l[k].srcset; else main.removeAttribute('srcset'); main.alt = l[k].alt; }
+    };
+    l.forEach(function (i, k) { i.setAttribute('role', 'button'); i.tabIndex = 0; if (!i.alt) i.setAttribute('aria-label', (ruS ? 'Фото ' : 'Photo ') + (k + 1)); i.addEventListener('click', function (e) { e.preventDefault(); show(k); }); i.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); show(k); } }); });
+    show(Math.max(0, l.findIndex(function (i) { return i.getAttribute('src') === src; })));
   });
   // Лайтбокс: картинка или видео. В слайдере открытое окно тоже листается
   var ru = /^ru/.test(d.documentElement.lang);
@@ -308,7 +344,7 @@ function vsText(el, f) {
     var get = function () { // что посетитель уже решил. Через год спросим снова
       try { var v = localStorage.getItem(KEY); if (v === 'yes') return { yes: ['stat', 'ads'], no: [] }; if (v === 'no') return { yes: [], no: ['stat', 'ads', 'media'] }; v = JSON.parse(v); return v && v.yes && v.no && Date.now() - v.t < YEAR ? v : null; } catch (x) { return null; }
     };
-    var said = get(), can = function (k) { return !bar || !!said && said.yes.indexOf(k) >= 0; };
+    var said = get(), can = function (k) { return !bar || k === 'need' || !!said && said.yes.indexOf(k) >= 0; };
     var load = function (u) { var e = d.createElement('script'); e.async = true; e.src = u; d.head.appendChild(e); };
     var own = function (id) { return all('script').some(function (x) { return x.type !== 'text/plain' && !/vsStats/.test(x.textContent) && (x.src + x.textContent).indexOf(id) >= 0; }); }; // этот же счётчик уже стоит в коде сайта: второй раз не подключаем
     var tell = function () { // Consent Mode: говорим Google, что разрешили
@@ -323,7 +359,7 @@ function vsText(el, f) {
         if (s.fb && can('ads') && !on.fb) { on.fb = 1; if (!own(s.fb)) { if (!w.fbq) { var q = w.fbq = function () { if (q.callMethod) q.callMethod.apply(q, arguments); else q.queue.push(arguments); }; w._fbq = q; q.push = q; q.loaded = true; q.version = '2.0'; q.queue = []; } w.fbq('init', s.fb); w.fbq('track', 'PageView'); load('https://connect.facebook.net/en_US/fbevents.js'); } }
       }
       // свой код: <script type="text/plain" data-consent="stat"> оживает после согласия
-      all('script[data-consent]').forEach(function (x) { if (!can(x.getAttribute('data-consent'))) return; var e = d.createElement('script'); Array.prototype.forEach.call(x.attributes, function (a) { if (!/^(type|data-consent)$/.test(a.name)) e.setAttribute(a.name, a.value); }); e.text = x.textContent; x.parentNode.replaceChild(e, x); });
+      all('script[data-consent]').forEach(function (x) { if (!can(x.getAttribute('data-consent')) || (mine && x.hasAttribute('data-tracker'))) return; var e = d.createElement('script'); Array.prototype.forEach.call(x.attributes, function (a) { if (!/^(type|data-consent|data-tracker)$/.test(a.name)) e.setAttribute(a.name, a.value); }); e.text = x.textContent; x.parentNode.replaceChild(e, x); });
       all('iframe[data-consent]').forEach(function (f) { if (can('media')) show(f); });
     };
     var show = function (f) { var u = f.getAttribute('data-src'), box = f.vsBox; if (!u) return; f.vsBox = null; f.removeAttribute('data-src'); f.removeAttribute('data-consent'); if (box != null) f.setAttribute('sandbox', box); f.removeAttribute('srcdoc'); f.src = u; };
@@ -355,6 +391,9 @@ function vsText(el, f) {
     }); });
     d.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href="#cookies"]'); if (a) { e.preventDefault(); bar.hidden = false; bar.querySelector('button').focus(); } }); // ссылка «Настройки cookie» в подвале
   })();
+
+  // У ссылки ещё нет адреса: страница не прыгает наверх. Если адрес поставил свой скрипт, ссылка работает
+  d.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[data-void]'); if (a && a.getAttribute('href') === '#') e.preventDefault(); });
 
   // Формы: «Спасибо» только после ответа обработчика { ok: true }. Иначе форма остаётся заполненной, а под ней видна причина
   var sendForm = function (f, to, signal) { // одна отправка: обработчик Freehold, HubSpot или вебхук. Обещание с true, если приняли
@@ -513,20 +552,51 @@ function vsText(el, f) {
   }
   // Насколько прокручено, от 0 до 1. Внутри закреплённого блока считает само закрепление
   function pinned(el) { return typeof vsPin === 'function' ? vsPin.of(el) : null; }
+  // Доля пути блока через экран. top — отсчёт от начала страницы: блок первого экрана при загрузке уже прошёл часть пути, для него ноль там, где он стоит без прокрутки
+  function passed(r, top) {
+    var H = innerHeight, v = (H - r.top) / (H + r.height), z = top ? Math.max(0, Math.min(0.99, (H - r.top - scrollY) / (H + r.height))) : 0; return (v - z) / (1 - z);
+  }
+  // Свой слой на видеокарте: пока блок рядом с экраном, браузер двигает готовую картинку, а не рисует её заново на каждый кадр. Потом слой снимаем, чтобы не держать память
+  function layers(zone, moves) { // moves: [[элемент, кадр, кадр…]]
+    if (!window.IntersectionObserver) return; var set = new Map(), mine = [];
+    moves.forEach(function (m) {
+      var k = set.get(m[0]) || {}; set.set(m[0], k);
+      if (m[0].textContent.trim() && m.slice(1).some(function (p) { return has(p, 's') && +p.s > 1; })) return; // текст крупнее своего размера на готовом слое может замылиться
+      m.slice(1).forEach(function (p) { if (has(p, 'x') || has(p, 'y')) k.translate = 1; if (has(p, 's')) k.scale = 1; if (has(p, 'r')) k.rotate = 1; });
+    });
+    new IntersectionObserver(function (es) {
+      if (!es[es.length - 1].isIntersecting) { mine.splice(0).forEach(function (t) { t.style.willChange = ''; }); return; }
+      if (mine.length) return; var room = innerWidth * innerHeight * 6; // не больше шести экранов на блок
+      set.forEach(function (k, t) { var w = t.offsetWidth * t.offsetHeight, l = Object.keys(k); if (!l.length || !w || w > room || mine.length > 11 || getComputedStyle(t).willChange !== 'auto') return; room -= w; t.style.willChange = l.join(','); mine.push(t); });
+    }, { rootMargin: '50% 0px' }).observe(zone);
+  }
   function onScroll(move) { addEventListener('scroll', move, { passive: true }); addEventListener('resize', move); addEventListener('load', move); move(); }
   function reading(el, first) { // текст и фигура: от нижней части экрана до середины
     var r = el.getBoundingClientRect(), H = innerHeight, pin = pinned(el); if (pin) return pin();
     if (scrollY > 0 && scrollY + H >= d.documentElement.scrollHeight - 2) return 1; return (Math.min(H * 0.88, first) - r.top) / (H * 0.45 + r.height);
   }
-  function fonts(fn) { if (!d.fonts || d.fonts.status === 'loaded') return fn(); var once = function () { if (fn) { var f = fn; fn = null; f(); } }; d.fonts.ready.then(once); setTimeout(once, 1500); }
+  // Ждёт шрифты именно этих элементов: пока страница не разложена, document.fonts.status отвечает «loaded», хотя загрузка ещё не началась. Дольше полутора секунд не ждёт, а если шрифт пришёл позже, зовёт late
+  function fonts(els, fn, late) {
+    var need = {}, wait = [], came = false;
+    if (d.fonts && d.fonts.load) els.forEach(function (el) {
+      [el].concat(all('*', el)).forEach(function (x) {
+        var t = Array.prototype.map.call(x.childNodes, function (n) { return n.nodeType === 3 ? n.data : ''; }).join('').trim(); if (!t) return;
+        var c = getComputedStyle(x), k = [c.fontStyle, c.fontWeight, c.fontSize, c.fontFamily].join(' '); need[k] = (need[k] || '') + t + (c.textTransform === 'none' ? '' : t.toUpperCase());
+      });
+    });
+    Object.keys(need).forEach(function (k) { try { if (!d.fonts.check(k, need[k])) wait.push(d.fonts.load(k, need[k]).then(function (l) { if (l.length) came = true; }, function () {})); } catch (e) { /* такой шрифт браузер не разобрал */ } });
+    if (!wait.length) return fn();
+    var timer = setTimeout(function () { timer = 0; fn(); }, 1500);
+    Promise.all(wait).then(function () { if (timer) { clearTimeout(timer); fn(); } else if (came && late) late(); });
+  }
   // Текст по буквам, словам и строкам
   function onText(el, f) {
     if (typeof vsText !== 'function') return; var t = null, w = innerWidth, on = false, late;
     if (f.run === 'scroll') {
       var first = 0, move = function () { if (t) t.seek(reading(el, first)); }, build = function () { if (t) t.stop(); w = innerWidth; first = el.getBoundingClientRect().top + scrollY; t = vsText(el, f); move(); };
-      fonts(function () { build(); onScroll(move); addEventListener('resize', function () { if (innerWidth !== w) { clearTimeout(late); late = setTimeout(build, 150); } }); }); return;
+      fonts([el], function () { build(); onScroll(move); addEventListener('resize', function () { if (innerWidth !== w) { clearTimeout(late); late = setTimeout(build, 150); } }); }, build); return;
     }
-    var go = function () { fonts(function () { el.classList.add('fx-on'); w = innerWidth; if (t) t.stop(); t = vsText(el, f); t.end = function () { t = null; }; }); };
+    var go = function () { fonts([el], function () { el.classList.add('fx-on'); w = innerWidth; if (t) t.stop(); t = vsText(el, f); t.end = function () { t = null; }; }, function () { if (t) t.stop(); }); };
     addEventListener('resize', function () { if (t && innerWidth !== w) t.stop(); }); if (f.run === 'load') return go();
     new IntersectionObserver(function (es, io) {
       var e = es[es.length - 1], near = e.isIntersecting && (e.intersectionRatio >= 0.3 || e.intersectionRect.height > innerHeight * 0.2);
@@ -545,17 +615,29 @@ function vsText(el, f) {
   // Шкала времени: несколько элементов, один запуск
   function onLine(el, f) {
     var pick = function (to) { if (!to) return [el]; if (to[0] !== '@') return targets(el, { target: to }); var q = '[data-m~="' + to.slice(1) + '"]', l = all(q, el); return el.matches(q) ? [el].concat(l) : l.length ? l : all(q); };
-    var run = vsLine(f.tl, pick), rest = f.tl.every(function (s) { return !Object.keys(s.q || {}).length; }), on = false; el.classList.add('fx-on'); if (!run.runs.length) return;
-    if (f.on === 'load') run.go(true);
+    var cut = typeof vsSplit === 'function' && f.tl.some(function (s) { return s.by; }), rest = f.tl.every(function (s) { return !Object.keys(s.q || {}).length; }), on = false, ready = !cut, want = false, over = false, W = innerWidth, late;
+    // слова меряем настоящим шрифтом. Пока его нет, текст стоит целым куском в начальном кадре
+    var run = vsLine(cut ? f.tl.map(function (s) { return Object.assign({}, s, { by: '' }); }) : f.tl, pick); if (!cut) el.classList.add('fx-on'); if (!run.runs.length) { el.classList.add('fx-on'); return; }
+    var go = function (v) { want = v; if (ready) run.go(v); }, move = null;
+    var arm = function () { if ((f.on === 'load' || (f.on === 'view' && !f.repeat)) && rest) run.runs[0].onfinish = function () { over = true; run.stop(); }; }; // всё вернулось к своим стилям: отпускаем элементы
+    if (cut) {
+      var build = function () { // ширина слов записана в пикселях: новый шрифт или другая ширина окна — режем заново, с того же места
+        if (over) return; var t = run.now(), a = run.runs[0], live = a.playState === 'running', dir = a.playbackRate > 0; W = innerWidth;
+        run.stop(); run = vsLine(f.tl, pick); arm(); run.seek(t); if (live) run.go(dir); if (move) move();
+      };
+      fonts(f.tl.filter(function (s) { return s.by; }).reduce(function (l, s) { return l.concat(pick(s.to || '')); }, []), function () { ready = true; build(); el.classList.add('fx-on'); if (want) run.go(true); }, build);
+      addEventListener('resize', function () { if (ready && innerWidth !== W) { clearTimeout(late); late = setTimeout(build, 150); } });
+    } else arm();
+    if (f.on === 'load') go(true);
     if (f.on === 'view') new IntersectionObserver(function (es, io) {
       var e = es[es.length - 1], near = e.isIntersecting && (e.intersectionRatio >= 0.2 || e.intersectionRect.height > innerHeight * 0.3);
-      if (near && !on) { on = true; run.go(true); if (!f.repeat) io.disconnect(); } else if (!e.isIntersecting && on) { on = false; run.seek(0); }
+      if (near && !on) { on = true; go(true); if (!f.repeat) io.disconnect(); } else if (!e.isIntersecting && on) { on = want = false; run.seek(0); }
     }, { threshold: [0, 0.05, 0.1, 0.2, 0.3, 0.5] }).observe(el);
-    if ((f.on === 'load' || (f.on === 'view' && !f.repeat)) && rest) run.runs[0].onfinish = run.stop; // всё вернулось к своим стилям: отпускаем элементы
-    if (f.on === 'click') el.addEventListener('click', function () { on = !on; run.go(on); });
-    if (f.on === 'hover') { el.addEventListener('mouseenter', function () { run.go(true); }); el.addEventListener('mouseleave', function () { run.go(false); }); }
+    if (f.on === 'click') el.addEventListener('click', function () { on = !on; go(on); });
+    if (f.on === 'hover') { el.addEventListener('mouseenter', function () { go(true); }); el.addEventListener('mouseleave', function () { go(false); }); }
     if (f.on === 'scroll') {
-      var pin = pinned(el); onScroll(function () { var r = el.getBoundingClientRect(); run.seek((pinned(el) && pin ? pin() : (innerHeight - r.top) / (innerHeight + r.height)) * run.total); });
+      var pin = pinned(el); move = function () { var r = el.getBoundingClientRect(); run.seek((pinned(el) && pin ? pin() : passed(r, f.top)) * run.total); }; onScroll(move);
+      layers(el, f.tl.filter(function (s) { return !s.by; }).reduce(function (l, s) { return l.concat(pick(s.to || '').map(function (t) { return [t, s.p, s.q]; })); }, []));
     }
   }
   // закрепление меняет высоту страницы, поэтому первым
@@ -583,10 +665,10 @@ function vsText(el, f) {
       if (f.on === 'scroll') {
         var a = el.animate([frame(f.p, f.q), frame(f.q, f.p)], { duration: 1000, fill: 'both' }); a.pause();
         var move = function () {
-          var r = el.parentElement.getBoundingClientRect(), pin = pinned(el), v = pin ? pin() : (innerHeight - r.top) / (innerHeight + r.height);
+          var r = el.parentElement.getBoundingClientRect(), pin = pinned(el), v = pin ? pin() : passed(r, f.top);
           a.currentTime = Math.max(0, Math.min(1, v)) * 999;
         };
-        addEventListener('scroll', move, { passive: true }); addEventListener('resize', move); move();
+        addEventListener('scroll', move, { passive: true }); addEventListener('resize', move); move(); layers(el.parentElement, [[el, f.p, f.q]]);
       }
     });
   });
